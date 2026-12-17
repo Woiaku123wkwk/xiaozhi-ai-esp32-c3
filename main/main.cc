@@ -13,9 +13,9 @@
 
 #define TAG "main"
 
-// Task terpisah untuk menyalakan BLE 5 detik setelah AI & Wi-Fi siap
+// Task terpisah untuk menyalakan BLE 30 detik setelah AI & Wi-Fi siap
 static void delayed_ble_init_task(void* arg) {
-    vTaskDelay(pdMS_TO_TICKS(5000));
+    vTaskDelay(pdMS_TO_TICKS(30000));
     chronos_nav_init("ESP32-Nav");
     vTaskDelete(NULL);
 }
@@ -35,7 +35,8 @@ extern "C" void app_main(void)
     auto& app = Application::GetInstance();
     app.Initialize();
 
-    // Jalankan BLE di background dengan jeda 5 detik agar tidak bentrok RAM
-    // xTaskCreate(delayed_ble_init_task, "ble_init", 4096, NULL, 1, NULL);
+    // Jalankan BLE di background dengan jeda 30 detik dan stack hemat RAM (2048)
+    xTaskCreate(delayed_ble_init_task, "ble_init", 2048, NULL, 1, NULL);
+
     app.Run(); // This function runs the main event loop and never returns
 }

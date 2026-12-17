@@ -40,7 +40,7 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
     if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
         uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
         if (len > 0) {
-            uint8_t buf[256];
+            static uint8_t buf[128];
             uint16_t copy_len = (len > sizeof(buf)) ? sizeof(buf) : len;
             ble_hs_mbuf_to_flat(ctxt->om, buf, copy_len, NULL);
             ESP_LOGI(TAG, "Data Chronos diterima (%d byte), header: 0x%02X", copy_len, buf[0]);

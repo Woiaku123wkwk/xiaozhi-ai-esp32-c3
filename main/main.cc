@@ -36,7 +36,6 @@ extern "C" void app_main(void)
     app.Initialize();
 
     // Jalankan BLE di background dengan jeda 5 detik agar tidak bentrok RAM
-    xTaskCreate(delayed_ble_init_task, "ble_init", 4096, NULL, 1, NULL);
-
+    // xTaskCreate(delayed_ble_init_task, "ble_init", 4096, NULL, 1, NULL);
     app.Run(); // This function runs the main event loop and never returns
 }

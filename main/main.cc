@@ -9,6 +9,8 @@
 
 #include "application.h"
 #include "system_info.h"
+#include "chronos_nav.h"
+
 
 #define TAG "main"
 
@@ -22,6 +24,7 @@ extern "C" void app_main(void)
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+    chronos_nav_init("ESP32-Nav");
 
     // Initialize and run the application
     auto& app = Application::GetInstance();

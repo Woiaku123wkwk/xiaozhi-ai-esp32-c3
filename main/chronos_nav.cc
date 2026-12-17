@@ -84,21 +84,25 @@ static int ble_gap_event(struct ble_gap_event *event, void *arg) {
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
                 g_conn_handle = event->connect.conn_handle;
-                g_nav_data.connected = true;
-                ESP_LOGI(TAG, "Terhubung ke HP via BLE (Chronos)");
+                ESP_LOGI(TAG, "Chronos terhubung (handle: %d)", g_conn_handle);
             } else {
+                ESP_LOGW(TAG, "Koneksi gagal, status: %d", event->connect.status);
                 ble_app_advertise();
             }
             break;
+
         case BLE_GAP_EVENT_DISCONNECT:
             g_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-            g_nav_data.connected = false;
             g_nav_data.active = false;
-            ESP_LOGI(TAG, "Koneksi BLE terputus, memulai ulang advertising...");
+            ESP_LOGI(TAG, "Chronos terputus, memulai advertising ulang");
             ble_app_advertise();
             break;
+
         case BLE_GAP_EVENT_ADV_COMPLETE:
             ble_app_advertise();
+            break;
+
+        default:
             break;
     }
     return 0;
@@ -107,58 +111,101 @@ static int ble_gap_event(struct ble_gap_event *event, void *arg) {
 static void ble_app_advertise(void) {
     struct ble_gap_adv_params adv_params;
     struct ble_hs_adv_fields fields;
-    std::memset(&fields, 0, sizeof(fields));
+    int rc;
 
+    memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.tx_pwr_lvl_is_present = 1;
+    fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
     fields.name = (uint8_t *)g_device_name;
     fields.name_len = strlen(g_device_name);
     fields.name_is_complete = 1;
 
-    ble_gap_adv_set_fields(&fields);
+    rc = ble_gap_adv_set_fields(&fields);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "Gagal mengatur field advertising: %d", rc);
+        return;
+    }
 
-    std::memset(&adv_params, 0, sizeof(adv_params));
+    memset(&adv_params, 0, sizeof(adv_params));
     adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
 
-    ble_gap_adv_start(g_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event, NULL);
+    rc = ble_gap_adv_start(g_own_addr_type, NULL, BLE_HS_FOREVER,
+                           &adv_params, ble_gap_event, NULL);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "Gagal memulai advertising: %d", rc);
+        return;
+    }
+
     ESP_LOGI(TAG, "Advertising BLE aktif sebagai: %s", g_device_name);
 }
 
-static void ble_on_sync(void) {
-    ble_hs_id_infer_auto(0, &g_own_addr_type);
+static void ble_app_on_sync(void) {
+    int rc = ble_hs_util_ensure_addr(0);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "Gagal memastikan alamat BLE: %d", rc);
+        return;
+    }
+
+    rc = ble_hs_id_infer_auto(0, &g_own_addr_type);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "Gagal menentukan tipe alamat BLE: %d", rc);
+        return;
+    }
+
     ble_app_advertise();
 }
 
-static void host_task(void *param) {
+static void ble_app_on_reset(int reason) {
+    ESP_LOGW(TAG, "NimBLE host reset, alasan: %d", reason);
+}
+
+static void ble_host_task(void *param) {
+    ESP_LOGI(TAG, "NimBLE host task dimulai");
     nimble_port_run();
     nimble_port_freertos_deinit();
 }
 
 void chronos_nav_init(const char* device_name) {
-    if (device_name != nullptr) {
+    if (device_name != nullptr && strlen(device_name) > 0) {
         g_device_name = device_name;
     }
-    g_nav_data.connected = false;
-    g_nav_data.active = false;
-    g_nav_data.hasIcon = false;
-    g_nav_data.distance = "0 m";
-    g_nav_data.eta = "--:--";
-    g_nav_data.directions = "Menunggu GPS...";
-    g_nav_data.title = g_device_name;
-    std::memset(g_nav_data.icon, 0, sizeof(g_nav_data.icon));
 
     ESP_LOGI(TAG, "Memulai NimBLE GATT Server: %s", g_device_name);
-    nimble_port_init();
-    ble_svc_gap_device_name_set(g_device_name);
+
+    esp_err_t ret = nimble_port_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "nimble_port_init gagal: %s (sisa RAM mungkin kurang)", esp_err_to_name(ret));
+        return;
+    }
+
+    ble_hs_cfg.sync_cb = ble_app_on_sync;
+    ble_hs_cfg.reset_cb = ble_app_on_reset;
+
     ble_svc_gap_init();
     ble_svc_gatt_init();
-    ble_gatts_count_cfg(gatt_svr_svcs);
-    ble_gatts_add_svcs(gatt_svr_svcs);
 
-    ble_hs_cfg.sync_cb = ble_on_sync;
-    nimble_port_freertos_init(host_task);
+    int rc = ble_gatts_count_cfg(gatt_svr_svcs);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "ble_gatts_count_cfg gagal: %d", rc);
+        return;
+    }
+
+    rc = ble_gatts_add_svcs(gatt_svr_svcs);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "ble_gatts_add_svcs gagal: %d", rc);
+        return;
+    }
+
+    rc = ble_svc_gap_device_name_set(g_device_name);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "Gagal set nama perangkat GAP: %d", rc);
+    }
+
+    nimble_port_freertos_init(ble_host_task);
 }
 
-ChronosNavData chronos_nav_get_data() {
+ChronosNavData chronos_nav_get_data(void) {
     return g_nav_data;
 }

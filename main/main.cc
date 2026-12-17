@@ -11,8 +11,14 @@
 #include "system_info.h"
 #include "chronos_nav.h"
 
-
 #define TAG "main"
+
+// Task terpisah untuk menyalakan BLE 5 detik setelah AI & Wi-Fi siap
+static void delayed_ble_init_task(void* arg) {
+    vTaskDelay(pdMS_TO_TICKS(5000));
+    chronos_nav_init("ESP32-Nav");
+    vTaskDelete(NULL);
+}
 
 extern "C" void app_main(void)
 {
@@ -24,10 +30,13 @@ extern "C" void app_main(void)
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
-    // chronos_nav_init("ESP32-Nav");
 
     // Initialize and run the application
     auto& app = Application::GetInstance();
     app.Initialize();
-    app.Run();  // This function runs the main event loop and never returns
+
+    // Jalankan BLE di background dengan jeda 5 detik agar tidak bentrok RAM
+    xTaskCreate(delayed_ble_init_task, "ble_init", 4096, NULL, 1, NULL);
+
+    app.Run(); // This function runs the main event loop and never returns
 }

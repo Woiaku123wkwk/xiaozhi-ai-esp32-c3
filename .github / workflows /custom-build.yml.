@@ -1,4 +1,4 @@
-name: Build ESP32-C3 Firmware
+name: Build ESP32-S3 Firmware
 
 on:
   workflow_dispatch:
@@ -15,11 +15,11 @@ jobs:
         uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.3.1
-          target: esp32c3
-          command: idf.py set-target esp32c3 && idf.py build
+          target: esp32s3
+          command: idf.py set-target esp32s3 && idf.py build
 
       - name: Upload Firmware (.bin)
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-xiaozhi-c3
+          name: firmware-xiaozhi-s3
           path: build/*.bin
